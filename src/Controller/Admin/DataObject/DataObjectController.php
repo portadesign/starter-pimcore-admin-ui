@@ -1,16 +1,13 @@
 <?php
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\AdminBundle\Controller\Admin\DataObject;
@@ -24,8 +21,8 @@ use Pimcore\Bundle\AdminBundle\Event\ElementAdminStyleEvent;
 use Pimcore\Bundle\AdminBundle\Helper\GridHelperService;
 use Pimcore\Bundle\AdminBundle\Security\CsrfProtectionHandler;
 use Pimcore\Controller\KernelControllerEventInterface;
-use Pimcore\Controller\Traits\ElementEditLockHelperTrait;
 use Pimcore\Db;
+use Pimcore\Helper\ParameterBagHelper;
 use Pimcore\Localization\LocaleServiceInterface;
 use Pimcore\Logger;
 use Pimcore\Model;
@@ -48,20 +45,18 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Attribute\AttributeBagInterface;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 use Twig\Extension\CoreExtension;
 
 /**
- * @Route("/object", name="pimcore_admin_dataobject_dataobject_")
- *
  * @internal
  */
+#[Route('/object', name: 'pimcore_admin_dataobject_dataobject_')]
 class DataObjectController extends ElementControllerBase implements KernelControllerEventInterface
 {
     use AdminStyleTrait;
-    use ElementEditLockHelperTrait;
     use ApplySchedulerDataTrait;
     use DataObjectActionsTrait;
     use UserNameTrait;
@@ -83,9 +78,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
 
     private array $classFieldDefinitions = [];
 
-    /**
-     * @Route("/tree-get-children-by-id", name="treegetchildrenbyid", methods={"GET"})
-     */
+    #[Route('/tree-get-children-by-id', name: 'treegetchildrenbyid', methods: ['GET'])]
     public function treeGetChildrenByIdAction(Request $request, EventDispatcherInterface $eventDispatcher): JsonResponse
     {
         $allParams = array_merge($request->request->all(), $request->query->all());
@@ -107,7 +100,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
             $offset = (int)$request->get('start');
             $limit = (int)$request->get('limit', 100000000);
             if ($view = $request->get('view', '')) {
-                $cv = $this->elementService->getCustomViewById($request->get('view'));
+                $cv = $this->elementService->getCustomViewById($view) ?? [];
             }
 
             if (!is_null($filter)) {
@@ -240,9 +233,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         return $this->elementService->getElementTreeNodeConfig($element);
     }
 
-    /**
-     * @Route("/get-id-path-paging-info", name="getidpathpaginginfo", methods={"GET"})
-     */
+    #[Route('/get-id-path-paging-info', name: 'getidpathpaginginfo', methods: ['GET'])]
     public function getIdPathPagingInfoAction(Request $request): JsonResponse
     {
         $path = $request->get('path');
@@ -286,13 +277,12 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/get", name="get", methods={"GET"})
-     *
      * @throws \Exception
      */
+    #[Route('/get', name: 'get', methods: ['GET'])]
     public function getAction(Request $request, EventDispatcherInterface $eventDispatcher, PreviewGeneratorInterface $defaultPreviewGenerator): JsonResponse
     {
-        $objectId = $request->query->getInt('id');
+        $objectId = ParameterBagHelper::getInt($request->query, 'id');
         $objectFromDatabase = DataObject\Concrete::getById($objectId);
         if ($objectFromDatabase === null) {
             return $this->adminJson(['success' => false, 'message' => 'element_not_found'], JsonResponse::HTTP_NOT_FOUND);
@@ -302,30 +292,6 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         // set the latest available version for editmode
         $draftVersion = null;
         $object = $this->getLatestVersion($objectFromDatabase, $draftVersion);
-
-        // check for lock
-        if ($object->isAllowed('save') || $object->isAllowed('publish') || $object->isAllowed('unpublish') || $object->isAllowed('delete')) {
-            if (Element\Editlock::isLocked($objectId, 'object', $request->getSession()->getId())) {
-                //Hook for modifying editlock handling - e.g. no editLockResponse but keep old lock
-                $lockData = [
-                    'task' => self::TASK_RESPONSE,
-                ];
-                $event = new GenericEvent($this, [
-                    'data' => $lockData,
-                    'object' => $object,
-                ]);
-                $eventDispatcher->dispatch($event, AdminEvents::OBJECT_GET_IS_LOCKED);
-                $lockData = $event->getArgument('data');
-
-                if ($lockData['task'] === self::TASK_RESPONSE) {
-                    return $this->getEditLockResponse($objectId, 'object');
-                } elseif ($lockData['task'] === self::TASK_OVERWRITE) {
-                    Element\Editlock::lock($objectId, 'object', $request->getSession()->getId());
-                }
-            } else {
-                Element\Editlock::lock($objectId, 'object', $request->getSession()->getId());
-            }
-        }
 
         // we need to know if the latest version is published or not (a version), because of lazy loaded fields in $this->getDataForObject()
         $objectFromVersion = $object !== $objectFromDatabase;
@@ -548,17 +514,18 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/get-select-options", name="getSelectOptions", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/get-select-options', name: 'getSelectOptions', methods: ['POST'])]
     public function getSelectOptions(Request $request): JsonResponse
     {
-        $objectId = $request->request->getInt('objectId');
-        $object = DataObject\Concrete::getById($objectId);
-        if (!$object instanceof DataObject\Concrete) {
+        $objectId = ParameterBagHelper::getInt($request->request, 'objectId');
+        $objectFromDatabase = DataObject\Concrete::getById($objectId);
+        if (!$objectFromDatabase instanceof DataObject\Concrete) {
             return new JsonResponse(['success'=> false, 'message' => 'Object not found.']);
         }
+        // set the latest available version for editmode
+        $object = $this->getLatestVersion($objectFromDatabase);
 
         if ($request->get('changedData')) {
             $this->applyChanges($object, $this->decodeJson($request->get('changedData')));
@@ -751,9 +718,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         }
     }
 
-    /**
-     * @Route("/get-folder", name="getfolder", methods={"GET"})
-     */
+    #[Route('/get-folder', name: 'getfolder', methods: ['GET'])]
     public function getFolderAction(Request $request, EventDispatcherInterface $eventDispatcher): JsonResponse
     {
         $objectId = (int)$request->get('id');
@@ -839,9 +804,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         return $reduced;
     }
 
-    /**
-     * @Route("/add", name="add", methods={"POST"})
-     */
+    #[Route('/add', name: 'add', methods: ['POST'])]
     public function addAction(Request $request, Model\FactoryInterface $modelFactory): JsonResponse
     {
         $message = '';
@@ -872,14 +835,14 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         $object->setOmitMandatoryCheck(true); // allow to save the object although there are mandatory fields
         $classId = $request->request->get('classId');
         if ($request->get('variantViaTree')) {
-            $parentId = $request->request->getInt('parentId');
+            $parentId = ParameterBagHelper::getInt($request->request, 'parentId');
             $parent = DataObject\Concrete::getById($parentId);
             $classId = $parent->getClass()->getId();
         }
 
         $object->setClassId($classId);
         $object->setClassName($request->request->get('className'));
-        $object->setParentId($request->request->getInt('parentId'));
+        $object->setParentId(ParameterBagHelper::getInt($request->request, 'parentId'));
         $object->setKey($request->request->get('key'));
         $object->setCreationDate(time());
         $object->setUserOwner($this->getAdminUser()->getId());
@@ -909,9 +872,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         return $this->adminJson($return);
     }
 
-    /**
-     * @Route("/add-folder", name="addfolder", methods={"POST"})
-     */
+    #[Route('/add-folder', name: 'addfolder', methods: ['POST'])]
     public function addFolderAction(Request $request): JsonResponse
     {
         $success = false;
@@ -943,10 +904,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/delete", name="delete", methods={"DELETE"})
-     *
      * @throws \Exception
      */
+    #[Route('/delete', name: 'delete', methods: ['DELETE'])]
     public function deleteAction(Request $request): JsonResponse
     {
         $type = $request->get('type');
@@ -990,10 +950,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/change-children-sort-by", name="changechildrensortby", methods={"PUT"})
-     *
      * @throws \Exception
      */
+    #[Route('/change-children-sort-by', name: 'changechildrensortby', methods: ['PUT'])]
     public function changeChildrenSortByAction(Request $request): JsonResponse
     {
         $object = DataObject::getById((int) $request->get('id'));
@@ -1030,10 +989,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/update", name="update", methods={"PUT"})
-     *
      * @throws \Exception
      */
+    #[Route('/update', name: 'update', methods: ['PUT'])]
     public function updateAction(Request $request): JsonResponse
     {
         $values = $this->decodeJson($request->get('values'));
@@ -1310,10 +1268,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/save", name="save", methods={"POST", "PUT"})
-     *
      * @throws \Exception
      */
+    #[Route('/save', name: 'save', methods: ['POST', 'PUT'])]
     public function saveAction(Request $request): JsonResponse
     {
         $objectFromDatabase = DataObject\Concrete::getById((int) $request->get('id'));
@@ -1482,9 +1439,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         return true;
     }
 
-    /**
-     * @Route("/save-folder", name="savefolder", methods={"PUT"})
-     */
+    #[Route('/save-folder', name: 'savefolder', methods: ['PUT'])]
     public function saveFolderAction(Request $request): JsonResponse
     {
         $object = DataObject::getById((int) $request->get('id'));
@@ -1498,6 +1453,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
                 // general settings
                 $general = $this->decodeJson($request->get('general'));
                 $object->setValues($general);
+                $object->setModificationDate(time());
                 $object->setUserModification($this->getAdminUser()->getId());
 
                 $this->assignPropertiesFromEditmode($request, $object);
@@ -1548,9 +1504,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         }
     }
 
-    /**
-     * @Route("/publish-version", name="publishversion", methods={"POST"})
-     */
+    #[Route('/publish-version', name: 'publishversion', methods: ['POST'])]
     public function publishVersionAction(Request $request): JsonResponse
     {
         $id = (int)$request->get('id');
@@ -1587,10 +1541,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/preview-version", name="previewversion", methods={"GET"})
-     *
      * @throws \Exception
      */
+    #[Route('/preview-version', name: 'previewversion', methods: ['GET'])]
     public function previewVersionAction(Request $request, Environment $twig): Response
     {
         DataObject::setDoNotRestoreKeyAndPath(true);
@@ -1631,10 +1584,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/diff-versions/from/{from}/to/{to}", name="diffversions", methods={"GET"})
-     *
      * @throws \Exception
      */
+    #[Route('/diff-versions/from/{from}/to/{to}', name: 'diffversions', methods: ['GET'])]
     public function diffVersionsAction(Request $request, Environment $twig, int $from, int $to): Response
     {
         DataObject::setDoNotRestoreKeyAndPath(true);
@@ -1690,9 +1642,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         throw $this->createAccessDeniedException('Permission denied, version ids [' . $id1 . ', ' . $id2 . ']');
     }
 
-    /**
-     * @Route("/grid-proxy", name="gridproxy", methods={"GET", "POST", "PUT"})
-     */
+    #[Route('/grid-proxy', name: 'gridproxy', methods: ['GET', 'POST', 'PUT'])]
     public function gridProxyAction(
         Request $request,
         EventDispatcherInterface $eventDispatcher,
@@ -1728,9 +1678,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         return $this->adminJson($result);
     }
 
-    /**
-     * @Route("/copy-info", name="copyinfo", methods={"GET"})
-     */
+    #[Route('/copy-info', name: 'copyinfo', methods: ['GET'])]
     public function copyInfoAction(Request $request): JsonResponse
     {
         $transactionId = time();
@@ -1815,10 +1763,9 @@ class DataObjectController extends ElementControllerBase implements KernelContro
     }
 
     /**
-     * @Route("/copy-rewrite-ids", name="copyrewriteids", methods={"PUT"})
-     *
      * @throws \Exception
      */
+    #[Route('/copy-rewrite-ids', name: 'copyrewriteids', methods: ['PUT'])]
     public function copyRewriteIdsAction(Request $request): JsonResponse
     {
         $transactionId = $request->get('transactionId');
@@ -1853,9 +1800,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         ]);
     }
 
-    /**
-     * @Route("/copy", name="copy", methods={"POST"})
-     */
+    #[Route('/copy', name: 'copy', methods: ['POST'])]
     public function copyAction(Request $request): JsonResponse
     {
         $message = '';
@@ -1871,7 +1816,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
 
             // this is because the key can get the prefix "_copy" if the target does already exists
             if ($sessionBag['parentId']) {
-                $targetParent = DataObject::getById($sessionBag['parentId']);
+                $targetParent = DataObject::getById((int) $sessionBag['parentId']);
             } else {
                 $targetParent = DataObject::getById((int) $request->get('targetParentId'));
             }
@@ -1919,12 +1864,10 @@ class DataObjectController extends ElementControllerBase implements KernelContro
         }
     }
 
-    /**
-     * @Route("/preview", name="preview", methods={"GET"})
-     */
+    #[Route('/preview', name: 'preview', methods: ['GET'])]
     public function previewAction(Request $request, PreviewGeneratorInterface $defaultPreviewGenerator): RedirectResponse|Response
     {
-        $id = $request->query->getInt('id');
+        $id = ParameterBagHelper::getInt($request->query, 'id');
         $object = DataObject\Service::getElementFromSession('object', $id, $request->getSession()->getId());
 
         if ($object instanceof DataObject\Concrete) {
@@ -1951,7 +1894,7 @@ class DataObjectController extends ElementControllerBase implements KernelContro
 
             $redirectParameters = array_filter([
                 'pimcore_object_preview' => $id,
-                'site' => $request->query->getInt(PreviewGeneratorInterface::PARAMETER_SITE),
+                'site' => ParameterBagHelper::getInt($request->query, PreviewGeneratorInterface::PARAMETER_SITE),
                 'dc' => time(),
             ]);
 

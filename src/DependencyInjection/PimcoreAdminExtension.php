@@ -2,16 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\AdminBundle\DependencyInjection;
@@ -51,6 +48,7 @@ final class PimcoreAdminExtension extends Extension implements PrependExtensionI
         $loader->load('event_listeners.yaml');
         $loader->load('export.yaml');
 
+        // Merge
         //Set Config for GDPR data providers to container parameters
         $container->setParameter('pimcore.gdpr-data-extrator.dataobjects', $config['gdpr_data_extractor']['dataObjects']);
         $container->setParameter('pimcore.gdpr-data-extrator.assets', $config['gdpr_data_extractor']['assets']);
@@ -61,6 +59,7 @@ final class PimcoreAdminExtension extends Extension implements PrependExtensionI
         $container->setParameter(self::PARAM_DOCUMENTS_NOTES_EVENTS_TYPES, $config['documents']['notes_events']['types']);
         $container->setParameter('pimcore_admin.csrf_protection.excluded_routes', $config['csrf_protection']['excluded_routes']);
         $container->setParameter('pimcore_admin.admin_languages', $config['admin_languages']);
+        $container->setParameter('pimcore_admin.export', $config['export']);
         $container->setParameter('pimcore_admin.custom_admin_path_identifier', $config['custom_admin_path_identifier']);
         $container->setParameter('pimcore_admin.custom_admin_route_name', $config['custom_admin_route_name']);
         $container->setParameter('pimcore_admin.user', $config['user']);

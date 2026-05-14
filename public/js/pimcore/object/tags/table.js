@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.object.tags.table");
 /**
@@ -107,7 +104,7 @@ pimcore.object.tags.table = Class.create(pimcore.object.tags.abstract, {
         options.border = true;
         options.layout = "fit";
         options.style = "margin-bottom: 10px";
-        options.title = this.fieldConfig.title;
+        options.title = t(this.fieldConfig.title);
         options.componentCls = this.getWrapperClassNames();
         if (this.fieldConfig.width) {
             options.width = this.fieldConfig.width;
@@ -230,14 +227,27 @@ pimcore.object.tags.table = Class.create(pimcore.object.tags.abstract, {
             viewConfig: {
                 markDirty: false,
                 forceFit: true,
+                plugins: {
+                    ptype: 'gridviewdragdrop'
+                },
                 listeners: {
                     refresh: function (dataview) {
                         Ext.suspendLayouts();
-                        Ext.each(dataview.panel.columns, function (column) {
-                            column.autoSize();
+                        let totalWidth = 0;
+                        const columns = dataview.panel.columns;
+                        
+                        Ext.each(columns, function (column) {
+                            totalWidth += column.getWidth();
                         });
+                        
+                        if (totalWidth > this.fieldConfig.width){
+                            Ext.each(columns, function (column) {
+                                column.autoSize();
+                            });
+                        }
+
                         Ext.resumeLayouts(true);
-                    }
+                    }.bind(this)
                 }
             }
         });

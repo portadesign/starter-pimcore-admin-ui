@@ -2,16 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\AdminBundle\Model;
@@ -48,7 +45,9 @@ class GridConfig extends AbstractModel
 
     protected bool $setAsFavourite = false;
 
-    protected bool $saveFilters = false;
+    protected ?bool $saveFilters = null;
+
+    protected ?bool $shareBetweenFolders = null;
 
     protected string $type = 'object';
 
@@ -202,6 +201,16 @@ class GridConfig extends AbstractModel
 
     public function isSaveFilters(): bool
     {
+        if ($this->saveFilters === null) {
+            $config = json_decode($this->getConfig());
+
+            if (isset($config->filter)) {
+                $this->saveFilters = (bool) $config->filter;
+            } else {
+                $this->saveFilters = false;
+            }
+        }
+
         return $this->saveFilters;
     }
 
@@ -224,5 +233,15 @@ class GridConfig extends AbstractModel
     public function setType(string $type): void
     {
         $this->type = $type;
+    }
+
+    public function isShareBetweenFolders(): ?bool
+    {
+        return $this->shareBetweenFolders;
+    }
+
+    public function setShareBetweenFolders(?bool $shareBetweenFolders): void
+    {
+        $this->shareBetweenFolders = $shareBetweenFolders;
     }
 }

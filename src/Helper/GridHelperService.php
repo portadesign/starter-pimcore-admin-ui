@@ -1,16 +1,14 @@
 <?php
+declare(strict_types=1);
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\AdminBundle\Helper;
@@ -63,7 +61,7 @@ class GridHelperService
 
                 if ($filter['type'] == 'string') {
                     $operator = 'LIKE';
-                } elseif ($filter['type'] == 'numeric') {
+                } elseif ($filter['type'] == 'numeric' || $filter['type'] == 'quantityValue') {
                     if ($filterOperator == 'lt') {
                         $operator = '<';
                     } elseif ($filterOperator == 'gt') {
@@ -120,8 +118,20 @@ class GridHelperService
                     $field = \Pimcore\Model\DataObject\Classificationstore\Service::getFieldDefinitionFromJson($definition, $type);
 
                     if ($field instanceof Model\DataObject\ClassDefinition\Data) {
+                        $featureJoin = [
+                            'fieldname' => $fieldName,
+                            'groupId' => $groupId,
+                            'keyId' => $keyid,
+                            'language' => $language,
+                        ];
+
+                        // Some fields need a secondary value, e.g. the unit of a QuantityValue
+                        if ($field instanceof Model\DataObject\ClassDefinition\Data\QuantityValue) {
+                            $featureJoin['secondaryValue'] = $filter['value'][0][1] ?? null;
+                        }
+                        $featureJoins[] = $featureJoin;
+
                         $mappedKey = 'cskey_' . $fieldName . '_' . $groupId . '_' . $keyid;
-                        $featureJoins[] = ['fieldname' => $fieldName, 'groupId' => $groupId, 'keyId' => $keyid, 'language' => $language];
                         if (isset($filter['value'])) {
                             $featureCondition = $field->getFilterConditionExt(
                                 $filter['value'],
@@ -131,7 +141,16 @@ class GridHelperService
                             );
 
                             if (!empty($featureCondition)) {
-                                $featureConditions[$mappedKey] = $featureCondition;
+                                // if both greater than and less than are used, we need to combine them
+                                if (
+                                    $field instanceof Model\DataObject\ClassDefinition\Data\QuantityValue &&
+                                    isset($featureConditions[$mappedKey])
+                                ) {
+                                    $featureConditions[$mappedKey] =
+                                        '(' . $featureConditions[$mappedKey] . ' AND ' . $featureCondition . ')';
+                                } else {
+                                    $featureConditions[$mappedKey] = $featureCondition;
+                                }
                             }
                         }
                     }
@@ -198,7 +217,9 @@ class GridHelperService
                     $filterField = $filter['property'];
                     $filterOperator = $filter['operator'];
 
-                    if ($filter['type'] == 'string') {
+                    if ($filter['type'] == 'string' && preg_match('/^IN\((.*)\)$/i', $filter['value'], $matches)) {
+                        $filter['value'] = str_getcsv($matches[1], ',');
+                    } elseif ($filter['type'] == 'string') {
                         $operator = 'LIKE';
                     } elseif ($filter['type'] == 'date') {
                         if ($filterOperator == 'lt') {
@@ -218,7 +239,13 @@ class GridHelperService
                         $operator = 'in';
                         $matches = preg_split('/[^0-9\.]+/', $filter['value'][0][0] ?? [], -1, PREG_SPLIT_NO_EMPTY);
                         if (is_array($matches) && count($matches) > 0) {
-                            $filter['value'][0][0] = implode(',', array_unique(array_map(floatval(...), $matches)));
+                            $uniqueIds = array_unique(array_map(floatval(...), $matches));
+                            if (count($uniqueIds) > 1) {
+                                $filter['value'][0][0] = implode(',', $uniqueIds);
+                            } else {
+                                $filter['value'][0][0] = $uniqueIds[0];
+                                $operator = '=';
+                            }
                         } else {
                             continue;
                         }
@@ -342,39 +369,71 @@ class GridHelperService
                                 $conditionPartsFilters[] = '(' . implode(' OR ', $fieldConditions) . ')';
                             }
                         } else {
-                            $conditionPartsFilters[] = $field->getFilterCondition($filter['value'] ?? null, $operator, ['brickPrefix' => ($tablePrefix ? $tablePrefix . '.' : null)]);
+                            $conditionPartsFilters[] = $field->getFilterCondition(
+                                $filter['value'] ?? null,
+                                $operator,
+                                [
+                                    'brickPrefix' => ($tablePrefix ? $tablePrefix . '.' : null),
+                                    'tablePrefix' => ($tablePrefix ? $tablePrefix . '.' : null),
+                                ]
+                            );
                         }
                     } elseif (in_array($filterField, $systemFields)) {
-                        // system field
-                        $lowerCasedFilterValue = strtolower($filter['value']); // lowercase for case insensitive search
-                        $lowerCasedFilterValue = str_replace('*', '%', $lowerCasedFilterValue); // replace wildcard
+                        // system fields
+                        $filterValue = $filter['value'];
+                        if (is_string($filterValue)) {
+                            $filterValue = strtolower($filterValue); // lowercase for case-insensitive search
+                            $filterValue = str_replace('*', '%', $filterValue); // replace wildcard
+                        }
                         if ($filterField == 'fullpath') {
-                            $conditionPartsFilters[] = 'concat(lower(`path`), lower(`key`)) ' . $operator . ' ' . $db->quote('%' . $lowerCasedFilterValue . '%');
+                            $conditionPartsFilters[] = 'concat(lower(`path`), lower(`key`)) ' . $operator . ' ' . $db->quote('%' . $filterValue . '%');
                         } elseif ($filterField == 'key') {
-                            $conditionPartsFilters[] = 'lower(`key`) ' . $operator . ' ' . $db->quote('%' . $lowerCasedFilterValue . '%');
+                            $conditionPartsFilters[] = 'lower(`key`) ' . $operator . ' ' . $db->quote('%' . $filterValue . '%');
                         } elseif ($filterField == 'id' && $operator !== 'in') {
-                            $conditionPartsFilters[] = 'oo_id ' . $operator . ' ' . $db->quote($filter['value']);
+                            $conditionPartsFilters[] = 'oo_id ' . $operator . ' ' . $filterValue;
                         } elseif ($filterField == 'id' && $operator === 'in') {
-                            $conditionPartsFilters[] = 'oo_id ' . $operator . ' (' . $filter['value'] . ')';
+                            $conditionPartsFilters[] = 'oo_id ' . $operator . ' (' . $filterValue . ')';
                         } else {
                             $filterField = $db->quoteIdentifier($filterField);
                             if ($filter['type'] == 'date' && $operator == '=') {
                                 //if the equal operator is chosen with the date type, condition has to be changed
-                                $maxTime = $filter['value'] + (86400 - 1); //specifies the top point of the range used in the condition
-                                $conditionPartsFilters[] = $filterField . ' BETWEEN ' . $db->quote($filter['value']) . ' AND ' . $db->quote($maxTime);
+                                $maxTime = $filterValue + (86400 - 1); //specifies the top point of the range used in the condition
+                                $conditionPartsFilters[] = sprintf(
+                                    '%s BETWEEN %s AND %s',
+                                    $filterField,
+                                    is_string($filterValue) ? $db->quote($filterValue) : $filterValue,
+                                    $maxTime
+                                );
                             } else {
                                 // @see \Pimcore\Model\DataObject\ClassDefinition\Data\Checkbox::getFilterConditionExt()
                                 if ($filter['type'] === 'boolean') {
                                     $filterField = 'IFNULL(' . $filterField . ', 0)';
                                 }
-                                $conditionPartsFilters[] = $filterField . ' ' . $operator . ' ' . $db->quote($filter['value']);
+                                $conditionPartsFilters[] = sprintf(
+                                    '%s %s %s',
+                                    $filterField,
+                                    $operator,
+                                    is_string($filterValue) ? $db->quote($filterValue) : $filterValue
+                                );
                             }
                         }
                     }
                 } elseif ($filter['property'] !== 'fullpath') {
-                    $conditionPartsFilters[] = '( ' .
-                        $db->quoteIdentifier($filter['property']) . ' IS NULL OR ' .
-                        $db->quoteIdentifier($filter['property']) . " = '' )";
+                    $filterProperty = $filter['property'];
+
+                    if (strpos($filterProperty, '~') !== false) {
+                        $filterParts = explode('~', $filterProperty);
+                        $filterParts = array_map(fn ($part) => $db->quoteIdentifier($part), $filterParts);
+                        $filterProperty = implode('.', $filterParts);
+
+                        $conditionPartsFilters[] = '( ' .
+                            $filterProperty . ' IS NULL OR ' .
+                            $filterProperty . " = '' )";
+                    } else {
+                        $conditionPartsFilters[] = '( ' .
+                            $db->quoteIdentifier($filter['property']) . ' IS NULL OR ' .
+                            $db->quoteIdentifier($filter['property']) . " = '' )";
+                    }
                 }
             }
         }
@@ -441,8 +500,13 @@ class GridHelperService
                     }
                     $alreadyJoined[$mappedKey] = 1;
 
+                    if (isset($featureJoin['secondaryValue'])) {
+                        $secondValue = ' and ' . $mappedKey . '.value2 = ' . $db->quote($featureJoin['secondaryValue']);
+                    }
+
                     $table = $me->getDao()->getTableName();
                     $select->addSelect($mappedKey . '.value AS ' . $mappedKey);
+
                     $select->leftJoin(
                         $table,
                         'object_classificationstore_data_' . $class->getId(),
@@ -453,6 +517,7 @@ class GridHelperService
                         . ' and ' . $mappedKey . '.groupId=' . $featureJoin['groupId']
                         . ' and ' . $mappedKey . '.keyId=' . $featureJoin['keyId']
                         . ' and ' . $mappedKey . '.language = ' . $db->quote($featureJoin['language'])
+                        . ($secondValue ?? '')
                         . ')'
                     );
                 }
@@ -535,7 +600,6 @@ class GridHelperService
         $orderKey = 'id';
         $order = 'ASC';
 
-        $fields = [];
         $bricks = [];
         if (!empty($requestParams['fields'])) {
             $fields = $requestParams['fields'];
@@ -543,10 +607,10 @@ class GridHelperService
         }
 
         if (isset($requestParams['limit'])) {
-            $limit = $requestParams['limit'];
+            $limit = (int)$requestParams['limit'];
         }
         if (isset($requestParams['start'])) {
-            $start = $requestParams['start'];
+            $start = (int)$requestParams['start'];
         }
 
         $sortingSettings = \Pimcore\Bundle\AdminBundle\Helper\QueryParams::extractSortingSettings($requestParams);
@@ -737,10 +801,10 @@ class GridHelperService
         $order = 'ASC';
 
         if (isset($allParams['limit'])) {
-            $limit = $allParams['limit'];
+            $limit = (int)$allParams['limit'];
         }
         if (isset($allParams['start'])) {
-            $start = $allParams['start'];
+            $start = (int)$allParams['start'];
         }
 
         $orderKeyQuote = true;
@@ -777,6 +841,7 @@ class GridHelperService
             $filters = json_decode($filterJson, true);
             foreach ($filters as $filter) {
                 $operator = '=';
+                $notSubselect = '';
 
                 $filterDef = explode('~', $filter['property']);
                 $filterField = $filterDef[0];
@@ -792,6 +857,18 @@ class GridHelperService
                         $operator = '>';
                     } elseif ($filterOperator == 'eq') {
                         $operator = '=';
+                    } elseif ($filterOperator == 'in') {
+                        $operator = 'IN';
+
+                        $filterValue = $filter['value'] ?? '';
+                        if (!is_array($filterValue)) {
+                            $matches = preg_split('/[^0-9\.]+/', $filterValue, -1, PREG_SPLIT_NO_EMPTY);
+                            if (is_array($matches) && count($matches) > 0) {
+                                $filter['value'] = array_unique(array_map(floatval(...), $matches));
+                            } else {
+                                continue;
+                            }
+                        }
                     }
                 } elseif ($filterType == 'date') {
                     $filter['value'] = strtotime($filter['value']);
@@ -803,13 +880,17 @@ class GridHelperService
                         $operator = 'BETWEEN';
                         //if the equal operator is chosen with the date type, condition has to be changed
                         $maxTime = $filter['value'] + (86400 - 1); //specifies the top point of the range used in the condition
-                        $filter['value'] = $db->quote($filter['value']) . ' AND ' . $db->quote($maxTime);
+                        $filter['value'] =
+                            $db->quote((string)$filter['value']) . ' AND ' . $db->quote((string)$maxTime);
                     }
                 } elseif ($filterType == 'list') {
                     $operator = 'IN';
                 } elseif ($filterType == 'boolean') {
                     $operator = '=';
-                    $filter['value'] = (int) $filter['value'];
+                    if ((int) $filter['value'] === 0) {
+                        $notSubselect = 'NOT';
+                    }
+                    $filter['value'] = 1;
                 }
                 // system field
                 $value = $filter['value'] ?? '';
@@ -819,13 +900,14 @@ class GridHelperService
                     if (empty($value)) {
                         continue;
                     }
+
                     $quoted = array_map(function ($val) use ($db) {
-                        return $db->quote($val);
+                        return $db->quote((string)$val);
                     }, $value);
                     $value = '(' . implode(',', $quoted) . ')';
                 } elseif ($operator == 'BETWEEN') {
                 } else {
-                    $value = $db->quote($value);
+                    $value = $db->quote((string)$value);
                 }
 
                 if (isset($filterDef[1]) && $filterDef[1] == 'system') {
@@ -841,7 +923,12 @@ class GridHelperService
                         $language = $filterDef[1];
                     }
                     $language = str_replace(['none', 'default'], '', $language);
-                    $conditionFilters[] = 'id IN (SELECT cid FROM assets_metadata WHERE `name` = ' . $db->quote($filterField) . ' AND `data` ' . $operator . ' ' . $value . ' AND `language` = ' . $db->quote($language). ')';
+                    $conditionFilters[] =
+                        'id ' . $notSubselect .
+                        ' IN (SELECT cid FROM assets_metadata WHERE `name` = ' . $db->quote($filterField) .
+                        ' AND `data` ' . $operator . ' ' . $value .
+                        ' AND `language` = ' . $db->quote($language).
+                        ')';
                 }
             }
         }
@@ -852,16 +939,20 @@ class GridHelperService
 
         //filtering for tags
         if (!empty($allParams['tagIds'])) {
-            $tagIds = $allParams['tagIds'];
-            foreach ($tagIds as $tagId) {
+            foreach ($allParams['tagIds'] as $tagId) {
+                $tagId = (int) $tagId;
                 if ($allParams['considerChildTags'] ?? false) {
                     $tag = Model\Element\Tag::getById($tagId);
                     if ($tag) {
                         $tagPath = $tag->getFullIdPath();
-                        $conditionFilters[] = 'id IN (SELECT cId FROM `tags_assignment` INNER JOIN `tags` ON tags.id = tags_assignment.tagid WHERE `ctype` = "asset" AND (`id` = ' .(int)$tagId. ' OR `idPath` LIKE ' . $db->quote($tagPath . '%') . '))';
+                        $conditionFilters[] =
+                            'id IN (SELECT cId FROM `tags_assignment` INNER JOIN `tags` ON
+                            tags.id = tags_assignment.tagid WHERE `ctype` = "asset"
+                            AND (`id` = ' .$tagId. ' OR `idPath` LIKE ' . $db->quote($tagPath . '%') . '))';
                     }
                 } else {
-                    $conditionFilters[] = 'id IN (SELECT cId FROM `tags_assignment` WHERE `ctype` = "asset" AND tagid = ' .(int)$tagId. ')';
+                    $conditionFilters[] =
+                        'id IN (SELECT cId FROM `tags_assignment` WHERE `ctype` = "asset" AND tagid = ' .$tagId. ')';
                 }
             }
         }

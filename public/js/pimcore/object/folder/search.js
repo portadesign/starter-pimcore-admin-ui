@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.object.search");
 /**
@@ -286,7 +283,24 @@ pimcore.object.search = Class.create(pimcore.object.helpers.gridTabAbstract, {
                 let col = gridColumns[i];
                 if (col.filter) {
                     needGridFilter = true;
-                    break;
+
+                    if (this.filter) {
+                        const filterValue = this.filter.find(filter => filter.property === col.dataIndex)?.value || null;
+                        if (filterValue) {
+                            if (typeof col.filter !== "object") {
+                                col.filter = { type: col.filter };
+                            }
+
+                            col.filter.value = filterValue;
+                        }
+                    } else {
+                        break;
+                    }
+                } else if (this.filter && this.filter.length > 0) {
+                    const filterObj = this.filter.find(filt => filt.property === col.dataIndex);
+                    if (filterObj) {
+                        col.cls = 'x-grid-filters-filtered-column';
+                    }
                 }
             }
         }
@@ -343,10 +357,16 @@ pimcore.object.search = Class.create(pimcore.object.helpers.gridTabAbstract, {
 
         if (this.filter) {
             this.filter.forEach(filt => {
-                this.store.setFilters(new Ext.util.Filter(filt))
-                this.filterUpdateFunction(this.grid, this.toolbarFilterInfo, this.clearFilterButton);
+                const newFilter = new Ext.util.Filter(filt);
+                if (this.grid?.filters && typeof this.grid.filters.getStore === 'function') {
+                    this.grid.filters.getStore().addFilter(newFilter);
+                } else {
+                    this.store.addFilter(newFilter);
+                }
             });
+            this.filterUpdateFunction(this.grid, this.toolbarFilterInfo, this.clearFilterButton);
         }
+
 
         this.grid.on("columnmove", function () {
             this.saveColumnConfigButton.show()

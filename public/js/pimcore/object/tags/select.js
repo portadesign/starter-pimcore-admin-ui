@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.object.tags.select");
 /**
@@ -123,6 +120,10 @@ pimcore.object.tags.select = Class.create(pimcore.object.tags.abstract, {
             data: options
         });
 
+        if (!field.layout.mandatory) {
+            options.unshift({'value': '', 'key': '(' + t('empty') + ')'});
+        }
+
         let editorConfig = this.initEditorConfig(field);
 
         editorConfig = Object.assign(editorConfig, {
@@ -131,8 +132,12 @@ pimcore.object.tags.select = Class.create(pimcore.object.tags.abstract, {
             editable: false,
             mode: 'local',
             valueField: 'value',
-            displayField: 'key',
             value: value,
+            tpl: Ext.create('Ext.XTemplate',
+                '<ul class="x-list-plain"><tpl for=".">',
+                '<li role="option" class="x-boundlist-item">{key}</li>',
+                '</tpl></ul>'
+            ),
             displayTpl: Ext.create('Ext.XTemplate',
                 '<tpl for=".">',
                 '{[Ext.util.Format.stripTags(values.key)]}',
@@ -168,7 +173,11 @@ pimcore.object.tags.select = Class.create(pimcore.object.tags.abstract, {
             editable: false,
             mode: 'local',
             valueField: 'value',
-            displayField: 'key',
+            tpl: Ext.create('Ext.XTemplate',
+                '<ul class="x-list-plain"><tpl for=".">',
+                '<li role="option" class="x-boundlist-item">{key}</li>',
+                '</tpl></ul>'
+            ),
             displayTpl: Ext.create('Ext.XTemplate',
                 '<tpl for=".">',
                 '{[Ext.util.Format.stripTags(values.key)]}',
@@ -255,7 +264,7 @@ pimcore.object.tags.select = Class.create(pimcore.object.tags.abstract, {
             autoComplete: false,
             forceSelection: true,
             selectOnFocus: true,
-            fieldLabel: this.fieldConfig.title,
+            fieldLabel: t(this.fieldConfig.title),
             store: store,
             listeners: {
                 focusenter: function(selectField, e) {

@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.element.helpers.gridColumnConfig");
 /**
@@ -18,6 +15,21 @@ pimcore.registerNS("pimcore.element.helpers.gridColumnConfig");
 pimcore.element.helpers.gridColumnConfig = {
 
     batchJobDelay: 50,
+
+    toggleFilteredColumnClass: function (grid, dataIndex, action) {
+        const column = grid.getColumns().find(col => col.dataIndex === dataIndex);
+        if (column) {
+            if (action === 'add') {
+                column.addCls('x-grid-filters-filtered-column');
+            } else if (action === 'remove') {
+                column.removeCls('x-grid-filters-filtered-column');
+            }
+        }
+    },
+
+    removeAllFilteredColumnClass: function (grid) {
+        grid.getColumns().forEach(col => col.removeCls('x-grid-filters-filtered-column'));
+    },
 
     getSaveAsDialog: function () {
         var defaultName = new Date();
@@ -406,17 +418,49 @@ pimcore.element.helpers.gridColumnConfig = {
 
         const fieldInfo = this.grid.getColumns()[columnIndex].config;
 
+        let editor;
+        let tagType;
         if (this.objecttype === "object" || this.objecttype === "variant") {
             if (!fieldInfo.layout || !fieldInfo.layout.layout) {
                 return;
             }
 
-            const tagType = fieldInfo.layout.type;
-            const editor = new pimcore.object.tags[tagType](null, fieldInfo.layout.layout);
+            tagType = fieldInfo.layout.type;
+            editor = new pimcore.object.tags[tagType](null, fieldInfo.layout.layout);
             editor.setObject(this.object);
-            editor.updateContext({
-                containerType: "filterByRelationWindow"
-            });
+        } else if (this.gridType === 'asset') {
+            let layoutInfo = this.fieldObject[fieldInfo.dataIndex].layout;
+            tagType = this.fieldObject[fieldInfo.dataIndex].type ?? layout.fieldtype;
+            try {
+                if (typeof pimcore.asset.metadata.tags[tagType].prototype.prepareFilterLayout == "function") {
+                    layoutInfo = pimcore.asset.metadata.tags[tagType].prototype.prepareFilterLayout(layoutInfo);
+                }
+            } catch (e) {
+                console.log(e);
+            }
+            editor = new pimcore.asset.metadata.tags[tagType](null, layoutInfo);
+            editor.setAsset(this.asset);
+        } else {
+            return;
+        }
+
+        editor.updateContext({
+            containerType: "filterByRelationWindow"
+        });
+
+            const activeFilter = this.grid.getStore().getFilters().items;
+
+            for (let filter of activeFilter) {
+                if (filter.dataIndex !== fieldInfo.dataIndex) {
+                    continue;
+                }
+                editor.data = filter.getValue()
+                    .split(",")
+                    .map(v => ({ id: Number.parseInt(v.trim()) }))
+                    .filter(v => !Number.isNaN(v.id));
+                editor.store.loadData(items, false);
+                break;
+            }
 
             const formPanel = Ext.create('Ext.form.Panel', {
                 xtype: "form",
@@ -429,6 +473,11 @@ pimcore.element.helpers.gridColumnConfig = {
                         iconCls: "pimcore_icon_filter_condition pimcore_icon_overlay_delete",
                         handler: function () {
                             this.filterByRelationWindow.close();
+                            pimcore.element.helpers.gridColumnConfig.toggleFilteredColumnClass(
+                                this.grid,
+                                fieldInfo.dataIndex,
+                                'remove'
+                            );
                             this.grid.store.filters.removeByKey("x-gridfilter-"+fieldInfo.dataIndex);
                         }.bind(this)
                     },
@@ -437,33 +486,61 @@ pimcore.element.helpers.gridColumnConfig = {
                         iconCls: "pimcore_icon_filter pimcore_icon_overlay_add",
                         handler: function () {
                             if (formPanel.isValid() && typeof fieldInfo.getRelationFilter === "function") {
-                                this.grid.filters.getStore().addFilter(
-                                    fieldInfo.getRelationFilter(fieldInfo.dataIndex, editor)
-                                );
-                                this.filterByRelationWindow.close();
+                                try {
+                                    // Sync editor store with its current value (if applicable)
+                                    const value = editor.getValue();
+                                    let items = [];
+                                    if (Array.isArray(value)) {
+                                        items = value;
+                                    } else if (value) {
+                                        items = [value];
+                                    }
+                                    editor.store.loadData(items, false);
+
+                                    pimcore.element.helpers.gridColumnConfig.toggleFilteredColumnClass(
+                                        this.grid,
+                                        fieldInfo.dataIndex,
+                                        'add'
+                                    );
+
+                                    this.grid.filters.getStore().addFilter(
+                                        fieldInfo.getRelationFilter(fieldInfo.dataIndex, editor)
+                                    );
+                                    this.filterByRelationWindow.close();
+                                } catch (e) {
+                                    console.error("Error applying relation filter:", e);
+                                    pimcore.helpers.showNotification(t("error"), e.message || e, "error");
+                                }
                             }
                         }.bind(this)
                     }
                 ]
             });
 
-            const title = t("filter_by_relation_field") + " " + fieldInfo.text;
-            let width = 700;
-            if (tagType === 'manyToManyObjectRelation' && fieldInfo.layout.layout.width && fieldInfo.layout.layout.width !== '100%') {
-                width = sumWidths(fieldInfo.layout.layout.width, 25);
-            }
-            this.filterByRelationWindow = new Ext.Window({
-                autoScroll: true,
-                modal: false,
-                title: title,
-                items: [formPanel],
-                bodyStyle: "background: #fff;",
-                width: width,
-                maxHeight: 650
-            });
-            this.filterByRelationWindow.show();
-            this.filterByRelationWindow.updateLayout();
-        }
+        const title = t("filter_by_relation_field") + " " + fieldInfo.text;
+        let width = 700;
+       if (tagType === 'manyToOneRelation') {
+                width = sumWidths(
+                    formPanel.config.items[0].items.items[0].width,
+                    formPanel.config.items[0].labelWidth + 140
+                );
+            } else if (
+                tagType === 'manyToManyObjectRelation' &&
+                fieldInfo.layout?.layout.width &&
+                fieldInfo.layout?.layout.width !== '100%') {
+            width = sumWidths(fieldInfo.layout.layout.width, 25);}
+
+        this.filterByRelationWindow = new Ext.Window({
+            autoScroll: true,
+            modal: false,
+            title: title,
+            items: [formPanel],
+            bodyStyle: "background: #fff;",
+            width: width,
+            maxHeight: 650
+        });
+        this.filterByRelationWindow.show();
+        this.filterByRelationWindow.updateLayout();
     },
 
     batchPrepare: function (column, onlySelected, append, remove) {
@@ -546,7 +623,7 @@ pimcore.element.helpers.gridColumnConfig = {
             var tagType = fieldInfo.layout.type;
             var editor = new pimcore.object.tags[tagType](null, fieldInfo.layout.layout);
             editor.setObject(this.object);
-        } else {
+        } else if (this.gridType === 'asset') {
             let layoutInfo = this.fieldObject[fieldInfo.dataIndex].layout;
             const tagType = this.fieldObject[fieldInfo.dataIndex].type ?? layout.fieldtype;
             try {
@@ -559,6 +636,8 @@ pimcore.element.helpers.gridColumnConfig = {
 
             var editor = new pimcore.asset.metadata.tags[tagType](null, layoutInfo);
             editor.setAsset(this.asset);
+        } else {
+            return;
         }
 
         editor.updateContext({
@@ -952,11 +1031,20 @@ pimcore.element.helpers.gridColumnConfig = {
             params["only_direct_children"] = this.checkboxOnlyDirectChildren.getValue();
         }
 
+        if (typeof this.selectObjectType !=='undefined') {
+            params['filter_by_object_type'] = this.selectObjectType.getValue();
+        }
+
         //only unreferenced filter
         if (this.checkboxOnlyUnreferenced) {
             params["only_unreferenced"] = this.checkboxOnlyUnreferenced.getValue();
         }
 
+        //filter by object and/or variant
+        if (this.selectObjectType) {
+            params['filter_by_object_type'] = this.selectObjectType.getValue();
+        }
+        
         var fields = this.getGridConfig().columns;
         var fieldKeys = Object.keys(fields);
         params["fields[]"] = fieldKeys;

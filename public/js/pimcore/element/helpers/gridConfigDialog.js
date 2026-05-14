@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.element.helpers.gridConfigDialog");
 /**
@@ -288,7 +285,7 @@ pimcore.element.helpers.gridConfigDialog = Class.create({
 
         this.saveFilters = new Ext.form.field.Checkbox(
             {
-                fieldLabel: "Save filters",
+                fieldLabel: t("save_filters"),
                 inputValue: true,
                 name: "saveFilters",
                 value: this.settings.saveFilters
@@ -297,6 +294,16 @@ pimcore.element.helpers.gridConfigDialog = Class.create({
 
         
         items.push(this.saveFilters);
+
+        if (this.context?.type === "asset") {
+            this.shareBetweenFolders = new Ext.form.field.Checkbox({
+                fieldLabel: t("share_between_folders"),
+                inputValue: true,
+                name: "shareBetweenFolders",
+                value: this.settings.shareBetweenFolders
+            });
+            items.push(this.shareBetweenFolders);
+        }
 
         if (user.isAllowed("share_configurations")) {
             items.push(this.userSharingField);

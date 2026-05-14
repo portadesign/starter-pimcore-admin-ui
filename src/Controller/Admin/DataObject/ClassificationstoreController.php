@@ -2,16 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\AdminBundle\Controller\Admin\DataObject;
@@ -19,6 +16,7 @@ namespace Pimcore\Bundle\AdminBundle\Controller\Admin\DataObject;
 use Pimcore\Bundle\AdminBundle\Controller\AdminAbstractController;
 use Pimcore\Controller\KernelControllerEventInterface;
 use Pimcore\Db;
+use Pimcore\Helper\ParameterBagHelper;
 use Pimcore\Model\DataObject;
 use Pimcore\Model\DataObject\ClassDefinition\Data\LayoutDefinitionEnrichmentInterface;
 use Pimcore\Model\DataObject\Classificationstore;
@@ -30,23 +28,20 @@ use Pimcore\Tool\Admin;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * @Route("/classificationstore", name="pimcore_admin_dataobject_classificationstore_")
- *
  * @internal
  */
+#[Route('/classificationstore', name: 'pimcore_admin_dataobject_classificationstore_')]
 class ClassificationstoreController extends AdminAbstractController implements KernelControllerEventInterface
 {
-    /**
-     * @Route("/delete-collection", name="deletecollection", methods={"DELETE"})
-     */
+    #[Route('/delete-collection', name: 'deletecollection', methods: ['DELETE'])]
     public function deleteCollectionAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
 
-        $id = $request->request->getInt('id');
+        $id = ParameterBagHelper::getInt($request->request, 'id');
 
         $configRelations = new Classificationstore\CollectionGroupRelation\Listing();
         $configRelations->setCondition('colId = ?', $id);
@@ -61,15 +56,13 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true]);
     }
 
-    /**
-     * @Route("/delete-collection-relation", name="deletecollectionrelation", methods={"DELETE"})
-     */
+    #[Route('/delete-collection-relation', name: 'deletecollectionrelation', methods: ['DELETE'])]
     public function deleteCollectionRelationAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
 
-        $colId = $request->request->getInt('colId');
-        $groupId = $request->request->getInt('groupId');
+        $colId = ParameterBagHelper::getInt($request->request, 'colId');
+        $groupId = ParameterBagHelper::getInt($request->request, 'groupId');
 
         $config = new Classificationstore\CollectionGroupRelation();
         $config->setColId($colId);
@@ -80,9 +73,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true]);
     }
 
-    /**
-     * @Route("/delete-relation", name="deleterelation", methods={"DELETE"})
-     */
+    #[Route('/delete-relation', name: 'deleterelation', methods: ['DELETE'])]
     public function deleteRelationAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
@@ -99,14 +90,12 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true]);
     }
 
-    /**
-     * @Route("/delete-group", name="deletegroup", methods={"DELETE"})
-     */
+    #[Route('/delete-group', name: 'deletegroup', methods: ['DELETE'])]
     public function deleteGroupAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
 
-        $id = $request->request->getInt('id');
+        $id = ParameterBagHelper::getInt($request->request, 'id');
 
         $config = Classificationstore\GroupConfig::getById($id);
         $config->delete();
@@ -115,10 +104,9 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/create-group", name="creategroup", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/create-group', name: 'creategroup', methods: ['POST'])]
     public function createGroupAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
@@ -140,10 +128,9 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/create-store", name="createstore", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/create-store', name: 'createstore', methods: ['POST'])]
     public function createStoreAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
@@ -164,10 +151,9 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/create-collection", name="createcollection", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/create-collection', name: 'createcollection', methods: ['POST'])]
     public function createCollectionAction(Request $request): JsonResponse
     {
         $this->checkPermission('classificationstore');
@@ -186,9 +172,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true, 'id' => $config->getName()]);
     }
 
-    /**
-     * @Route("/collections", name="collectionsactionget", methods={"GET"})
-     */
+    #[Route('/collections', name: 'collectionsactionget', methods: ['GET'])]
     public function collectionsActionGet(Request $request): JsonResponse
     {
         $this->checkPermission('objects');
@@ -268,7 +252,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         $storeId = $request->get('storeId');
         $storeId = $storeId ? (int) $storeId : $storeIdFromDefinition;
 
-        $conditionParts[] = ' (storeId = ' . $db->quote($storeId) . ')';
+        $conditionParts[] = ' (storeId = ' . $db->quote((string)$storeId) . ')';
 
         if ($request->get('filter')) {
             $filterString = $request->get('filter');
@@ -325,9 +309,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/collections", name="collections", methods={"POST", "PUT"})
-     */
+    #[Route('/collections', name: 'collections', methods: ['POST', 'PUT'])]
     public function collectionsAction(Request $request): JsonResponse
     {
         if ($request->get('data')) {
@@ -352,9 +334,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => false]);
     }
 
-    /**
-     * @Route("/groups", name="groupsactionget", methods={"GET"})
-     */
+    #[Route('/groups', name: 'groupsactionget', methods: ['GET'])]
     public function groupsActionGet(Request $request): JsonResponse
     {
         $this->checkPermission('objects');
@@ -413,8 +393,8 @@ class ClassificationstoreController extends AdminAbstractController implements K
             $conditionParts[] = '('.implode(' OR ', $searchFilterConditions).')';
         }
 
-        if ($storeId = $request->query->getInt('storeId')) {
-            $conditionParts[] = '(storeId = ' . $db->quote($storeId) . ')';
+        if ($storeId = ParameterBagHelper::getInt($request->query, 'storeId')) {
+            $conditionParts[] = '(storeId = ' . $db->quote((string)$storeId) . ')';
         }
 
         if ($request->get('filter')) {
@@ -479,9 +459,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/groups", name="groupsaction", methods={"POST", "PUT"})
-     */
+    #[Route('/groups', name: 'groupsaction', methods: ['POST', 'PUT'])]
     public function groupsAction(Request $request): JsonResponse
     {
         if ($request->get('data')) {
@@ -506,9 +484,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => false]);
     }
 
-    /**
-     * @Route("/collection-relations", name="collectionrelationsget", methods={"GET"})
-     */
+    #[Route('/collection-relations', name: 'collectionrelationsget', methods: ['GET'])]
     public function collectionRelationsGetAction(Request $request): JsonResponse
     {
         $mapping = ['groupName' => 'name', 'groupDescription' => 'description'];
@@ -548,7 +524,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         }
         $list->setOffset($start);
         $list->setOrder($order);
-        $list->setOrderKey($orderKey);
+        $list->setOrderKey($mapping[$orderKey] ?? $orderKey);
         $condition = '';
 
         if ($request->get('filter')) {
@@ -572,7 +548,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
             }
         }
 
-        $colId = $request->query->getInt('colId');
+        $colId = ParameterBagHelper::getInt($request->query, 'colId');
         if ($condition) {
             $condition = '( ' . $condition . ' ) AND';
         }
@@ -603,9 +579,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/collection-relations", name="collectionrelations", methods={"POST", "PUT"})
-     */
+    #[Route('/collection-relations', name: 'collectionrelations', methods: ['POST', 'PUT'])]
     public function collectionRelationsAction(Request $request): JsonResponse
     {
         if ($request->get('data')) {
@@ -637,9 +611,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => false]);
     }
 
-    /**
-     * @Route("/list-stores", name="liststores", methods={"GET"})
-     */
+    #[Route('/list-stores', name: 'liststores', methods: ['GET'])]
     public function listStoresAction(): JsonResponse
     {
         $storeConfigs = [];
@@ -653,9 +625,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($storeConfigs);
     }
 
-    /**
-     * @Route("/search-relations", name="searchrelations", methods={"GET"})
-     */
+    #[Route('/search-relations', name: 'searchrelations', methods: ['GET'])]
     public function searchRelationsAction(Request $request): JsonResponse
     {
         $db = Db::get();
@@ -772,9 +742,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/relations", name="relationsactionget", methods={"GET"})
-     */
+    #[Route('/relations', name: 'relationsactionget', methods: ['GET'])]
     public function relationsActionGet(Request $request): JsonResponse
     {
         $mapping = ['keyName' => 'name', 'keyDescription' => 'description'];
@@ -797,7 +765,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         $sortingSettings = \Pimcore\Bundle\AdminBundle\Helper\QueryParams::extractSortingSettings($allParams);
 
         if ($sortingSettings['orderKey'] && $sortingSettings['order']) {
-            $orderKey = $sortingSettings['orderKey'];
+            $orderKey = $mapping[$sortingSettings['orderKey']] ?? $sortingSettings['orderKey'];
             $order = $sortingSettings['order'];
         }
 
@@ -894,9 +862,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/relations", name="relations", methods={"POST", "PUT"})
-     */
+    #[Route('/relations', name: 'relations', methods: ['POST', 'PUT'])]
     public function relationsAction(Request $request): JsonResponse
     {
         if ($request->get('data')) {
@@ -924,10 +890,9 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/add-collections", name="addcollections", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/add-collections', name: 'addcollections', methods: ['POST'])]
     public function addCollectionsAction(Request $request): JsonResponse
     {
         $this->checkPermission('objects');
@@ -951,7 +916,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
 
             $allowedGroupIds = null;
 
-            $oid = $request->request->getInt('oid');
+            $oid = ParameterBagHelper::getInt($request->request, 'oid');
             $object = DataObject\Concrete::getById($oid);
             if ($object) {
                 $class = $object->getClass();
@@ -1033,16 +998,15 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/add-groups", name="addgroups", methods={"POST"})
-     *
      * @throws \Exception
      */
+    #[Route('/add-groups', name: 'addgroups', methods: ['POST'])]
     public function addGroupsAction(Request $request): JsonResponse
     {
         $this->checkPermission('objects');
 
         $ids = $this->decodeJson($request->get('groupIds'));
-        $oid = $request->request->getInt('oid');
+        $oid = ParameterBagHelper::getInt($request->request, 'oid');
         $object = DataObject\Concrete::getById($oid);
         $fieldname = $request->get('fieldname');
 
@@ -1110,10 +1074,9 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/properties", name="propertiesget", methods={"GET"})
-     *
      * @throws \Exception
      */
+    #[Route('/properties', name: 'propertiesget', methods: ['GET'])]
     public function propertiesGetAction(Request $request): JsonResponse
     {
         $storeId = (int) $request->get('storeId');
@@ -1129,7 +1092,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
                 // get all keys within that collection / frame
                 $frameId = $frameConfig->getId();
                 $groupList = new Classificationstore\CollectionGroupRelation\Listing();
-                $groupList->setCondition('colId = ' . $db->quote($frameId));
+                $groupList->setCondition('colId = ' . $db->quote((string)$frameId));
                 $groupList = $groupList->load();
                 $groupIdList = [];
                 foreach ($groupList as $groupEntry) {
@@ -1196,8 +1159,13 @@ class ClassificationstoreController extends AdminAbstractController implements K
             $conditionParts[] = '(name LIKE ' . $db->quote('%' . $searchfilter . '%') . ' OR description LIKE ' . $db->quote('%'. $searchfilter . '%') . ')';
         }
 
+        $type = $request->get('type');
+        if ($type) {
+            $conditionParts[] = 'type = '.$db->quote($type);
+        }
+
         if ($storeId) {
-            $conditionParts[] = '(storeId = '. $db->quote($storeId) . ')';
+            $conditionParts[] = '(storeId = '. $db->quote((string)$storeId) . ')';
         }
 
         if ($request->get('filter')) {
@@ -1257,9 +1225,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($rootElement);
     }
 
-    /**
-     * @Route("/properties", name="properties", methods={"POST", "PUT"})
-     */
+    #[Route('/properties', name: 'properties', methods: ['POST', 'PUT'])]
     public function propertiesAction(Request $request): JsonResponse
     {
         if ($request->get('data')) {
@@ -1326,9 +1292,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $item;
     }
 
-    /**
-     * @Route("/add-property", name="addproperty", methods={"POST"})
-     */
+    #[Route('/add-property', name: 'addproperty', methods: ['POST'])]
     public function addPropertyAction(Request $request): JsonResponse
     {
         $name = $request->get('name');
@@ -1352,12 +1316,10 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true, 'id' => $config->getName()]);
     }
 
-    /**
-     * @Route("/delete-property", name="deleteproperty", methods={"DELETE"})
-     */
+    #[Route('/delete-property', name: 'deleteproperty', methods: ['DELETE'])]
     public function deletePropertyAction(Request $request): JsonResponse
     {
-        $id = $request->request->getInt('id');
+        $id = ParameterBagHelper::getInt($request->request, 'id');
 
         $config = Classificationstore\KeyConfig::getById($id);
         //        $config->delete();
@@ -1368,13 +1330,12 @@ class ClassificationstoreController extends AdminAbstractController implements K
     }
 
     /**
-     * @Route("/edit-store", name="editstore", methods={"PUT"})
-     *
      * @throws \Exception
      */
+    #[Route('/edit-store', name: 'editstore', methods: ['PUT'])]
     public function editStoreAction(Request $request): JsonResponse
     {
-        $id = $request->request->getInt('id');
+        $id = ParameterBagHelper::getInt($request->request, 'id');
         $data = json_decode($request->request->get('data'), true);
         $name = $data['name'];
         if (!$name) {
@@ -1401,9 +1362,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson(['success' => true]);
     }
 
-    /**
-     * @Route("/storetree", name="storetree", methods={"GET"})
-     */
+    #[Route('/storetree', name: 'storetree', methods: ['GET'])]
     public function storetreeAction(Request $request): JsonResponse
     {
         $result = [];
@@ -1431,9 +1390,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
         return $this->adminJson($result);
     }
 
-    /**
-     * @Route("/get-page", name="getpage", methods={"GET"})
-     */
+    #[Route('/get-page', name: 'getpage', methods: ['GET'])]
     public function getPageAction(Request $request): JsonResponse
     {
         $tableSuffix = $request->get('table');
@@ -1505,7 +1462,7 @@ class ClassificationstoreController extends AdminAbstractController implements K
             'addCollectionsAction',
             'searchRelationsAction',
         ];
-        $this->checkActionPermission($event, 'classes', $unrestrictedActions);
+        $this->checkActionPermission($event, 'classificationstore', $unrestrictedActions);
     }
 
     /**
@@ -1519,7 +1476,14 @@ class ClassificationstoreController extends AdminAbstractController implements K
         if ($user instanceof User) {
             $translationListing = new Listing();
             $translationListing->setDomain(Translation::DOMAIN_ADMIN);
-            $translationListing->setCondition('language=? AND text LIKE ?', [$user->getLanguage(), '%'.$searchTerm.'%']);
+            $translationListing->setCondition(
+                $translationListing->quoteIdentifier('language') . ' = ? AND ' .
+                $translationListing->quoteIdentifier('text') . ' LIKE ?',
+                [
+                    $user->getLanguage(),
+                    '%' . $searchTerm . '%',
+                ]
+            );
 
             foreach ($translationListing as $translation) {
                 $terms[] = $translation->getKey();

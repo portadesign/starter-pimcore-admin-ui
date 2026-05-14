@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 /*global localStorage */
 pimcore.registerNS("pimcore.helpers.x");
@@ -362,6 +359,25 @@ pimcore.helpers.closeElement = function (id, type) {
     else if (type == "object") {
         pimcore.helpers.closeObject(id);
     }
+};
+
+pimcore.helpers.refreshElement = function () {
+    var tabpanel = Ext.getCmp("pimcore_panel_tabs");
+    var activeTab = tabpanel.getActiveTab();
+
+    if (activeTab) {
+        // for document
+        if (activeTab.initialConfig.document) {
+            activeTab.initialConfig.document.reload();
+            return true;
+        }
+        else if (activeTab.initialConfig.object) {
+            activeTab.initialConfig.object.reload();
+            return true;
+        }
+    }
+    
+    return false;
 };
 
 pimcore.helpers.getElementTypeByObject = function (object) {
@@ -726,19 +742,8 @@ pimcore.helpers.handleF5 = function (keyCode, e) {
 
     e.stopEvent();
 
-    var tabpanel = Ext.getCmp("pimcore_panel_tabs");
-    var activeTab = tabpanel.getActiveTab();
-
-    if (activeTab) {
-        // for document
-        if (activeTab.initialConfig.document) {
-            activeTab.initialConfig.document.reload();
-            return;
-        }
-        else if (activeTab.initialConfig.object) {
-            activeTab.initialConfig.object.reload();
-            return;
-        }
+    if (pimcore.helpers.refreshElement()){
+        return;
     }
 
     var date = new Date();
@@ -766,11 +771,10 @@ pimcore.helpers.lockManager = function (cid, ctype, csubtype, data) {
                     params: {
                         id: lock[0],
                         type: lock[1]
-                    },
-                    success: function () {
-                        pimcore.helpers.openElement(lock[0], lock[1], lock[2]);
                     }
                 });
+            } else {
+                pimcore.helpers.refreshElement();
             }
         }.bind(this, arguments));
 };
@@ -964,9 +968,7 @@ pimcore.helpers.openMemorizedTabs = function () {
     var openTabs = pimcore.helpers.getOpenTab();
 
     // limit to the latest 10
-    openTabs.reverse();
-    openTabs.splice(10, 1000);
-    openTabs.reverse();
+    openTabs = openTabs.slice(-10);
 
     var openedTabs = [];
 
@@ -2743,7 +2745,7 @@ pimcore.helpers.requestNicePathData = function (source, targets, config, fieldCo
         return;
     }
 
-    if (!config.loadEditModeData && (typeof targets === "undefined" || !fieldConfig.pathFormatterClass)) {
+    if (!config.loadEditModeData && (typeof targets === "undefined" || !fieldConfig.pathFormatterClass || (typeof fieldConfig.visibleFields === "string" && fieldConfig.visibleFields !== '' && fieldConfig.visibleFields.split(',').indexOf('fullpath') === -1))) {
         return;
     }
 

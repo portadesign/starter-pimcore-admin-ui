@@ -1,15 +1,12 @@
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
- * Full copyright and license information is available in
- * LICENSE.md which is distributed with this source code.
- *
- * @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- * @license    http://www.pimcore.org/license     GPLv3 and PCL
- */
+* This source file is available under the terms of the
+* Pimcore Open Core License (POCL)
+* Full copyright and license information is available in
+* LICENSE.md which is distributed with this source code.
+*
+*  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.com)
+*  @license    Pimcore Open Core License (POCL)
+*/
 
 pimcore.registerNS("pimcore.workflow.transitionPanel");
 /**
@@ -273,8 +270,25 @@ pimcore.workflow.transitionPanel = Class.create({
 
                     if (c.fieldType === 'textarea') {
                         field.setHeight(100);
+                    } else if (c.fieldType === 'user') {        
+                        Ext.Ajax.request({
+                            url: Routing.generate('pimcore_admin_user_search'),
+                            method: "GET",
+                            success: (data) => {
+                                const response = JSON.parse(data.responseText);
+                                const users = response.users.map(user => ({key: user.name, value: user.id}));
+                                field.getStore().loadData(users);
+                            },
+                            failure: (data) => {
+                                console.error('Could not fetch user list');
+                                console.info(data);
+                            }
+                        });
+
                     }
 
+                    this.setDefaultValueForAdditionalField(field, tag, c);
+                    
                 } catch(e) {
                     console.error('Could not add additional field');
                     console.info(e);
@@ -291,6 +305,38 @@ pimcore.workflow.transitionPanel = Class.create({
             additionalFieldset.hide();
         }
 
+    },
+
+    setDefaultValueForAdditionalField: function(field, tag, c) {
+        if (typeof field.setValue !== "undefined") {
+            if (c.fieldType === 'date' && intval(c.defaultValue)) {
+                field.setValue(this.getDateValueWithRespectTimezoneConfig(tag, c.defaultValue));
+            } else {
+                field.setValue(c.defaultValue);
+            }
+        } else if (c.fieldType === 'datetime' && intval(c.defaultValue)) {
+            const tmpDate = this.getDateValueWithRespectTimezoneConfig(tag, c.defaultValue);
+
+            field.config.items[0]?.setValue(tmpDate);
+            field.config.items[1]?.setValue(tmpDate);
+        } else {
+            field.config.items[0]?.setValue(c.defaultValue);
+        }
+    },
+
+    getDateValueWithRespectTimezoneConfig: function(tag, defaultValue) {
+
+        if (defaultValue) {
+            let tmpDate = new Date(intval(defaultValue) * 1000);
+
+            if (!tag.isRespectTimezone()) {
+                tmpDate = dateToServerTimezone(tmpDate);
+            }
+
+            return tmpDate;
+        }
+
+        return null;
     },
 
     /**
