@@ -15,6 +15,7 @@
 
 namespace Pimcore\Bundle\AdminBundle\Controller\Admin\Asset;
 
+use function is_callable;
 use Pimcore\Bundle\AdminBundle\Controller\Admin\ElementControllerBase;
 use Pimcore\Bundle\AdminBundle\Controller\Traits\AdminStyleTrait;
 use Pimcore\Bundle\AdminBundle\Controller\Traits\ApplySchedulerDataTrait;
@@ -1213,12 +1214,17 @@ class AssetController extends ElementControllerBase implements KernelControllerE
 
         if ($request->get('treepreview')) {
             $thumbnailConfig = Asset\Image\Thumbnail\Config::getPreviewConfig();
-            if ($request->get('origin') === 'treeNode' && !$image->getThumbnail($thumbnailConfig)->exists()) {
-                \Pimcore::getContainer()->get('messenger.bus.pimcore-core')->dispatch(
-                    new AssetPreviewImageMessage($image->getId())
-                );
+            $exists = $image->getThumbnail($thumbnailConfig)->exists();
+            if (!$exists) {
+                if ($request->get('origin') === 'treeNode') {
+                    \Pimcore::getContainer()->get('messenger.bus.pimcore-core')->dispatch(
+                        new AssetPreviewImageMessage($image->getId())
+                    );
 
-                throw $this->createNotFoundException(sprintf('Tree preview thumbnail not available for asset %s', $image->getId()));
+                    throw $this->createNotFoundException(sprintf('Tree preview thumbnail not available for asset %s', $image->getId()));
+                } elseif ($request->get('origin') === 'folderPreview') {
+                    return new BinaryFileResponse(PIMCORE_WEB_ROOT . '/bundles/pimcoreadmin/img/video-loading.gif');
+                }
             }
         }
 
@@ -1500,9 +1506,14 @@ class AssetController extends ElementControllerBase implements KernelControllerE
         if ($scanStatus === null) {
             $scanStatus = Asset\Enum\PdfScanStatus::IN_PROGRESS;
             if ($processBackground) {
-                \Pimcore::getContainer()->get('messenger.bus.pimcore-core')->dispatch(
-                    new AssetUpdateTasksMessage($asset->getId())
-                );
+                if (is_callable([$asset, 'addToUpdateTaskQueue'])) {
+                    $asset->addToUpdateTaskQueue();
+                } else {
+                    // Todo: BC layer, remove with 3.0 release
+                    \Pimcore::getContainer()->get('messenger.bus.pimcore-core')->dispatch(
+                        new AssetUpdateTasksMessage($asset->getId())
+                    );
+                }
             }
         }
 
@@ -1744,7 +1755,7 @@ class AssetController extends ElementControllerBase implements KernelControllerE
                     'type' => $asset->getType(),
                     'filename' => $asset->getFilename(),
                     'filenameDisplay' => htmlspecialchars($filenameDisplay ?? ''),
-                    'url' => $this->elementService->getThumbnailUrl($asset),
+                    'url' => $this->elementService->getThumbnailUrl($asset, ['origin' => 'folderPreview']),
                     'idPath' => $data['idPath'] = Element\Service::getIdPath($asset),
                 ];
             }
@@ -2169,7 +2180,7 @@ class AssetController extends ElementControllerBase implements KernelControllerE
             for ($i = $offset; $i < ($offset + $limit); $i++) {
                 $path = $zip->getNameIndex($i);
 
-                if (str_starts_with($path, '__MACOSX/') || str_ends_with($path, '/Thumbs.db')) {
+                if (str_starts_with($path, '__MACOSX/') || str_ends_with($path, '/Thumbs.db') || str_ends_with($path, '/.DS_Store')) {
                     continue;
                 }
 
